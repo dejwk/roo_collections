@@ -6,7 +6,7 @@
 
 #include <new>
 
-#include "roo_collections/read_only_flat_small_hashtable.h"
+#include "roo_collections/mutable_flat_small_hashtable.h"
 
 namespace roo_collections {
 
@@ -51,91 +51,32 @@ template <typename Entry, typename Key, typename HashFn = DefaultHashFn<Key>,
           typename KeyFn = DefaultKeyFn<Entry>,
           typename KeyCmpFn = std::equal_to<Key>>
 class FlatSmallHashtable
-    : public ReadOnlyFlatSmallHashtable<Entry, Key, HashFn, KeyFn, KeyCmpFn> {
-  using ReadOnly =
-      ReadOnlyFlatSmallHashtable<Entry, Key, HashFn, KeyFn, KeyCmpFn>;
-  using State = typename ReadOnly::State;
-  using ReadOnly::buffer_;
-  using ReadOnly::DELETED;
-  using ReadOnly::dummy_empty_state_;
-  using ReadOnly::EMPTY;
-  using ReadOnly::erased_;
-  using ReadOnly::hash_fn_;
-  using ReadOnly::key_cmp_fn_;
-  using ReadOnly::key_fn_;
-  using ReadOnly::reciprocal_;
-  using ReadOnly::reduceHash;
-  using ReadOnly::resize_threshold_;
-  using ReadOnly::slot_count_;
-  using ReadOnly::states_;
-  using ReadOnly::used_;
+    : public MutableFlatSmallHashtable<Entry, Key, HashFn, KeyFn, KeyCmpFn> {
+  using Base = MutableFlatSmallHashtable<Entry, Key, HashFn, KeyFn, KeyCmpFn>;
+  using State = typename Base::State;
+  using Base::buffer_;
+  using Base::dummy_empty_state_;
+  using Base::EMPTY;
+  using Base::erased_;
+  using Base::hash_fn_;
+  using Base::key_cmp_fn_;
+  using Base::key_fn_;
+  using Base::placeAt;
+  using Base::reciprocal_;
+  using Base::reduceHash;
+  using Base::resize_threshold_;
+  using Base::slot_count_;
+  using Base::states_;
+  using Base::used_;
 
  public:
-  using read_only_type = ReadOnly;
-  using ConstIterator = typename ReadOnly::ConstIterator;
-  using ReadOnly::capacity;
-  using ReadOnly::empty;
-  using ReadOnly::find;
-  using ReadOnly::ht_len;
-  using ReadOnly::size;
-  using ReadOnly::operator==;
-  using ReadOnly::operator!=;
+  using Base::capacity;
+  using Base::empty;
+  using Base::ht_len;
+  using Base::size;
+  using typename Base::Iterator;
 
-  /// @brief Mutable forward iterator.
-  class Iterator {
-   public:
-    using iterator_category = std::forward_iterator_tag;
-    using difference_type = std::ptrdiff_t;
-    using value_type = Entry;
-    using pointer = Entry*;
-    using reference = Entry&;
-
-    Iterator() : Iterator(nullptr, 0) {}
-
-    Entry& operator*() { return ht_->buffer_[pos_]; }
-    Entry* operator->() { return &ht_->buffer_[pos_]; }
-
-    operator ConstIterator() const { return ConstIterator(ht_, pos_); }
-
-    Iterator& operator++() {
-      pos_ = ht_->nextOccupiedBucket(pos_ + 1);
-      return *this;
-    }
-
-    Iterator operator++(int n) {
-      Iterator itr = *this;
-      operator++();
-      return itr;
-    }
-
-    bool operator==(const Iterator& other) const {
-      return ht_ == other.ht_ && pos_ == other.pos_;
-    }
-
-    bool operator!=(const Iterator& other) const {
-      return ht_ != other.ht_ || pos_ != other.pos_;
-    }
-
-   private:
-    friend class FlatSmallHashtable;
-
-    Iterator(FlatSmallHashtable<Entry, Key, HashFn, KeyFn, KeyCmpFn>* ht,
-             uint32_t pos)
-        : ht_(ht), pos_(pos) {}
-
-    FlatSmallHashtable<Entry, Key, HashFn, KeyFn, KeyCmpFn>* ht_;
-    // Use a machine-word index to avoid narrowing each increment on ESP32.
-    uint32_t pos_;
-  };
-
-  using key_type = Key;
-  using value_type = Entry;
-  using hasher = HashFn;
-  using key_equal = KeyCmpFn;
-  using iterator = Iterator;
-  using const_iterator = ConstIterator;
-
-  /// @brief Constructs a table from an iterator range.
+  /// Inserts [@p first, @p last) in order. Aborts on storage exhaustion.
   template <typename InputIt>
   FlatSmallHashtable(InputIt first, InputIt last, HashFn hash_fn = HashFn(),
                      KeyFn key_fn = KeyFn(), KeyCmpFn key_cmp_fn = KeyCmpFn())
@@ -146,39 +87,37 @@ class FlatSmallHashtable
     }
   }
 
-  /// @brief Constructs a table from an initializer list.
+  /// Inserts @p init in order. Aborts on storage exhaustion.
   FlatSmallHashtable(std::initializer_list<Entry> init,
                      HashFn hash_fn = HashFn(), KeyFn key_fn = KeyFn(),
                      KeyCmpFn key_cmp_fn = KeyCmpFn())
       : FlatSmallHashtable(init.begin(), init.end(), hash_fn, key_fn,
                            key_cmp_fn) {}
 
-  /// @brief Constructs an empty table with default initial capacity.
+  /// Creates an empty table with default capacity. Aborts on allocation
+  /// failure.
   FlatSmallHashtable(HashFn hash_fn = HashFn(), KeyFn key_fn = KeyFn(),
                      KeyCmpFn key_cmp_fn = KeyCmpFn())
       : FlatSmallHashtable(8, hash_fn, key_fn, key_cmp_fn) {}
 
   /// @brief Constructs an empty table sized for `size_hint` elements.
-  /// Chooses the smallest static capacity accommodating the hint.
+  /// Chooses the smallest capacity accommodating the hint. Aborts on allocation
+  /// failure.
   /// @param size_hint Expected number of items.
   FlatSmallHashtable(uint16_t size_hint, HashFn hash_fn = HashFn(),
                      KeyFn key_fn = KeyFn(), KeyCmpFn key_cmp_fn = KeyCmpFn())
-      : ReadOnly(hash_fn, key_fn, key_cmp_fn) {
-    int capacity_idx = initialCapacityIdx(size_hint);
-    const impl::FlatSmallHashtableCapacity& capacity =
-        impl::kMutableFlatSmallHashtableCapacities[capacity_idx];
-    reciprocal_ = capacity.reciprocal;
-    slot_count_ = capacity.slot_count;
-    resize_threshold_ = capacity.mutableCapacity();
-    Storage storage(ht_len());
-    storage.initialize();
-    adopt(storage);
+      : Base(hash_fn, key_fn, key_cmp_fn) {
+    if (size_hint == 0) {
+      resetToEmptySentinel();
+    } else if (!tryInitialize(initialCapacityIdx(size_hint))) {
+      std::abort();
+    }
   }
 
-  /// @brief Move constructor.
+  /// Transfers storage from @p other, leaving its read-only base empty.
   FlatSmallHashtable(FlatSmallHashtable&& other)
-      : ReadOnly(std::move(other.hash_fn_), std::move(other.key_fn_),
-                 std::move(other.key_cmp_fn_)) {
+      : Base(std::move(other.hash_fn_), std::move(other.key_fn_),
+             std::move(other.key_cmp_fn_)) {
     dummy_empty_state_ = other.dummy_empty_state_;
     reciprocal_ = other.reciprocal_;
     slot_count_ = other.slot_count_;
@@ -190,9 +129,9 @@ class FlatSmallHashtable
     other.resetToEmptySentinel();
   }
 
-  /// @brief Copy constructor.
+  /// Copies @p other into new storage. Aborts on allocation failure.
   FlatSmallHashtable(const FlatSmallHashtable& other)
-      : ReadOnly(other.hash_fn_, other.key_fn_, other.key_cmp_fn_) {
+      : Base(other.hash_fn_, other.key_fn_, other.key_cmp_fn_) {
     dummy_empty_state_ = other.dummy_empty_state_;
     reciprocal_ = other.reciprocal_;
     slot_count_ = other.slot_count_;
@@ -207,7 +146,7 @@ class FlatSmallHashtable
   /// @brief Destructor.
   ~FlatSmallHashtable() { Storage::destroy(buffer_, ht_len()); }
 
-  /// @brief Move assignment.
+  /// Transfers storage and resets the source owner's live read-only base.
   FlatSmallHashtable& operator=(FlatSmallHashtable&& other) {
     if (this != &other) {
       Storage::destroy(buffer_, ht_len());
@@ -228,7 +167,8 @@ class FlatSmallHashtable
     return *this;
   }
 
-  /// @brief Copy assignment.
+  /// Copies @p other, preserving live base references. Aborts on allocation
+  /// failure.
   FlatSmallHashtable& operator=(const FlatSmallHashtable& other) {
     if (this != &other) {
       using ReuseStorage = std::integral_constant<
@@ -256,144 +196,9 @@ class FlatSmallHashtable
     return *this;
   }
 
-  /// @brief Equality comparison by key/value content.
-  bool operator==(const FlatSmallHashtable& other) const {
-    if (other.size() != size()) return false;
-    // Note: maps with different capacities or different insert/erase history
-    // may have different iteration order, thus we need to use lookup on one of
-    // them.
-    for (const auto& e : *this) {
-      auto itr = other.find(key_fn_(e));
-      if (itr == other.end()) return false;
-      if (*itr != e) return false;
-    }
-    return true;
-  }
-
-  bool operator!=(const FlatSmallHashtable& other) const {
-    return !(*this == other);
-  }
-
-  using ReadOnly::begin;
-  using ReadOnly::end;
-
-  /// @brief Returns a mutable iterator to the first element.
-  Iterator begin() {
-    uint16_t pos = this->nextOccupiedBucket(0);
-    return Iterator(this, pos);
-  }
-
-  /// @brief Returns iterator past the end.
-  Iterator end() { return Iterator(this, ht_len()); }
-
-  /// @brief Removes an entry by key.
-  /// @return `true` if an entry was removed.
-  bool erase(const Key& key) {
-    size_t hash = hash_fn_(key);
-    const uint16_t pos = reduceHash(hash);
-    if (states_[pos] == EMPTY) return false;
-    const State fingerprint =
-        static_cast<State>(impl::FlatSmallOccupiedState<HashFn>(hash));
-    if (states_[pos] == fingerprint &&
-        key_cmp_fn_(key_fn_(buffer_[pos]), key)) {
-      buffer_[pos] = Entry();
-      if (used_ == 1 && erased_ == 0) {
-        // Fast path (fast-clear). It is safe to do because there was no
-        // rehashing. (It only works when used_ == 1, because otherwise the
-        // other items might have been rehashed away from this bucket).
-        states_[pos] = EMPTY;
-        dummy_empty_state_ = EMPTY;
-        --used_;
-      } else {
-        if (pos < 8) dummy_empty_state_ &= ~(uint16_t{1} << pos);
-        states_[pos] = DELETED;
-        ++erased_;
-      }
-      return true;
-    }
-    const uint16_t cap = ht_len();
-    uint32_t p = pos;
-    p += (cap - 2);
-    int32_t j = 2 - cap;
-    while (true) {
-      if (p >= cap) p -= cap;
-      if (states_[p] == EMPTY) return false;
-      if (states_[p] == fingerprint && key_cmp_fn_(key_fn_(buffer_[p]), key)) {
-        states_[p] = DELETED;
-        if (p < 8) dummy_empty_state_ &= ~(uint16_t{1} << p);
-        buffer_[p] = Entry();
-        ++erased_;
-        return true;
-      }
-      j += 2;
-      assert(j < cap);
-      p += (j >= 0 ? j : -j);
-    }
-  }
-
-  /// @brief Heterogeneous key overload of `erase`.
-  /// @return `true` if an entry was removed.
-  template <typename K, typename = has_is_transparent_t<HashFn, K>,
-            typename = has_is_transparent_t<KeyCmpFn, K>>
-  bool erase(const K& key) {
-    size_t hash = hash_fn_(key);
-    const uint16_t pos = reduceHash(hash);
-    if (states_[pos] == EMPTY) return false;
-    const State fingerprint =
-        static_cast<State>(impl::FlatSmallOccupiedState<HashFn>(hash));
-    if (states_[pos] == fingerprint &&
-        key_cmp_fn_(key_fn_(buffer_[pos]), key)) {
-      states_[pos] = DELETED;
-      if (pos < 8) dummy_empty_state_ &= ~(uint16_t{1} << pos);
-      buffer_[pos] = Entry();
-      ++erased_;
-      return true;
-    }
-    const uint16_t cap = ht_len();
-    uint32_t p = pos;
-    p += (cap - 2);
-    int32_t j = 2 - cap;
-    while (true) {
-      if (p >= cap) p -= cap;
-      if (states_[p] == EMPTY) return false;
-      if (states_[p] == fingerprint && key_cmp_fn_(key_fn_(buffer_[p]), key)) {
-        states_[p] = DELETED;
-        if (p < 8) dummy_empty_state_ &= ~(uint16_t{1} << p);
-        buffer_[p] = Entry();
-        ++erased_;
-        return true;
-      }
-      j += 2;
-      assert(j < cap);
-      p += (j >= 0 ? j : -j);
-    }
-  }
-
-  /// @brief Removes the entry at `itr` and returns iterator to the next entry.
-  Iterator erase(const ConstIterator& itr) {
-    if (itr == end()) return end();
-    Iterator next(this, itr.pos_);
-    ++next;
-    erase(key_fn_(*itr));
-    return next;
-  }
-
-  /// @brief Removes all entries while preserving current allocated capacity.
-  void clear() {
-    if (used_ == 0 && erased_ == 0) return;
-    std::fill(&states_[0], &states_[ht_len()], State(EMPTY));
-    for (size_t i = 0; i < ht_len(); ++i) {
-      buffer_[i] = Entry();
-    }
-    // Avoiding std::fill, because it doesn't work for non-copyable entries.
-    // std::fill(&buffer_[0], &buffer_[ht_len()], Entry());
-    used_ = 0;
-    erased_ = 0;
-    dummy_empty_state_ = 0;
-  }
-
   /// @brief Rebuilds the table to remove tombstones and shrink capacity.
-  /// Chooses the smallest static capacity accommodating the current size.
+  /// Chooses the smallest capacity for the current size. Aborts on allocation
+  /// failure.
   void compact() {
     int capacity_idx = initialCapacityIdx(size());
     if (kRadkePrimes[capacity_idx] == ht_len() && erased_ == 0) return;
@@ -405,71 +210,53 @@ class FlatSmallHashtable
     *this = std::move(newt);
   }
 
-  /// @brief Inserts `val` if key is not present.
-  /// @return Pair of iterator and insertion flag.
+  /// Inserts @p val unless its key exists. Returns the entry and whether it
+  /// was inserted. Aborts on allocation failure or the 64000-entry limit.
   std::pair<Iterator, bool> insert(Entry val) {
-    // The argument owns the entry until placement, so borrowing avoids a
-    // second owning-key copy (and allocation for std::string keys).
-    const Key& key = key_fn_(val);
-    uint32_t hash = hash_fn_(key);
-    uint16_t pos = reduceHash(hash);
-    const State fingerprint =
-        static_cast<State>(impl::FlatSmallOccupiedState<HashFn>(hash));
-    if (states_[pos] == EMPTY && used_ < resize_threshold_) {
-      placeAt(pos, val, fingerprint);
-      return {Iterator(this, pos), true};
-    }
-    if (states_[pos] == fingerprint &&
-        key_cmp_fn_(key_fn_(buffer_[pos]), key)) {
-      return std::make_pair(Iterator(this, pos), false);
-    }
-
-    const uint16_t cap = ht_len();
-    uint16_t deleted = cap;
-    internal::FlatSmallHashtableProbe probe(pos, cap);
-    for (uint32_t visited = 0; visited < cap; ++visited) {
-      pos = probe.position();
-      if (states_[pos] == EMPTY) break;
-      if (states_[pos] == DELETED) {
-        if (deleted == cap) deleted = pos;
-      } else if (states_[pos] == fingerprint &&
-                 key_cmp_fn_(key_fn_(buffer_[pos]), key)) {
-        return std::make_pair(Iterator(this, pos), false);
-      }
-      if (visited + 1 < cap) probe.advance();
-    }
-    // Probe through tombstones before reusing one: an equal key may follow it.
-    if (deleted != cap) pos = deleted;
-    assert(states_[pos] == EMPTY || states_[pos] == DELETED);
-    if (size() >= resize_threshold_ ||
-        (states_[pos] == EMPTY && used_ >= tombstoneLimit())) {
-      rebuildForInsert();
+    return this->template insertImpl<false>(val, [&]() {
+      if (!rebuildForInsert()) std::abort();
       return insert(std::move(val));
-    }
-    placeAt(pos, val, fingerprint);
-    return {Iterator(this, pos), true};
+    });
+  }
+
+  /// Tries to insert @p val. Returns {end(), false} without changing the table
+  /// on storage exhaustion, or {existing, false} for a duplicate. Entry and
+  /// policy operations are responsible for their own allocation failures.
+  std::pair<Iterator, bool> try_insert(Entry val) {
+    auto retry = [&]() -> std::pair<Iterator, bool> {
+      if (!rebuildForInsert()) return {this->end(), false};
+      return try_insert(std::move(val));
+    };
+    return this->template insertImpl<false>(val, retry);
   }
 
  protected:
-  Iterator lookup(const Key& key) {
-    uint32_t hash = hash_fn_(key);
-    uint32_t pos = internal::FindFlatSmallBucket(
-        buffer_, states_, ht_len(), reduceHash(hash),
-        impl::FlatSmallOccupiedState<HashFn>(hash), key, key_fn_, key_cmp_fn_);
-    return Iterator(this, pos);
-  }
-
-  template <typename K, typename = has_is_transparent_t<HashFn, K>,
-            typename = has_is_transparent_t<KeyCmpFn, K>>
+  // Only a growable owner guarantees an empty bucket. Keep the extra
+  // termination check out of the hot mutable map lookup on ESP32.
+  template <typename K>
   Iterator lookup(const K& key) {
-    uint32_t hash = hash_fn_(key);
-    uint32_t pos = internal::FindFlatSmallBucket(
-        buffer_, states_, ht_len(), reduceHash(hash),
-        impl::FlatSmallOccupiedState<HashFn>(hash), key, key_fn_, key_cmp_fn_);
-    return Iterator(this, pos);
+    return Base::template lookup<false>(key);
   }
 
  private:
+  // Acquire all backing memory before transferring any live entries.
+  // Keep the size-hint calculation at the call site for constant folding,
+  // but share the allocation and setup code across constructors and growth.
+#if defined(__GNUC__)
+  [[gnu::noinline]]
+#endif
+  bool tryInitialize(int capacity_idx) {
+    const impl::FlatSmallHashtableCapacity& capacity =
+        impl::kMutableFlatSmallHashtableCapacities[capacity_idx];
+    reciprocal_ = capacity.reciprocal;
+    slot_count_ = capacity.slot_count;
+    resize_threshold_ = capacity.mutableCapacity();
+    Storage storage(ht_len());
+    if (!storage.initialize()) return false;
+    adopt(storage);
+    return true;
+  }
+
   // Reuses the allocation when both tables have the same bucket layout size.
   bool copyIntoExistingStorage(const FlatSmallHashtable& other,
                                std::true_type) {
@@ -496,30 +283,30 @@ class FlatSmallHashtable
   class Storage {
    public:
     explicit Storage(uint16_t slots)
-        : slots_(slots),
-          entries_(slots > 1 ? std::allocator<Entry>{}.allocate(
-                                   allocationCount(slots))
-                             : nullptr) {}
+        : slots_(slots), entries_(slots > 1 ? allocate(slots) : nullptr) {}
 
     ~Storage() {
       if (entries_ != nullptr) {
         destroyEntries(entries_, constructed_);
-        std::allocator<Entry>{}.deallocate(entries_, allocationCount(slots_));
+        deallocate(entries_);
       }
     }
 
-    /// Starts the entry and state arrays and clears the state bytes.
-    void initialize() {
-      if (entries_ == nullptr) return;
+    /// Starts both arrays and clears states. Returns false on allocation
+    /// failure.
+    bool initialize() {
+      if (entries_ == nullptr) return slots_ == 1;
       constructEntries();
       auto states = ::new (static_cast<void*>(stateArray(entries_, slots_)))
           State[slots_];
       std::fill_n(states, slots_, State(EMPTY));
+      return true;
     }
 
     /// Copies the existing bucket layout, including any tombstones.
     void copy(const FlatSmallHashtable& other) {
-      if (entries_ == nullptr) return;
+      if (slots_ == 1) return;
+      if (entries_ == nullptr) std::abort();
       copyEntries(other, impl::FlatSmallDirectCopy<Entry>{});
       auto states = ::new (static_cast<void*>(stateArray(entries_, slots_)))
           State[slots_];
@@ -542,14 +329,36 @@ class FlatSmallHashtable
     static void destroy(Entry* entries, uint16_t slots) {
       if (entries == nullptr) return;
       destroyEntries(entries, slots);
-      std::allocator<Entry>{}.deallocate(entries, allocationCount(slots));
+      deallocate(entries);
     }
 
    private:
-    /// Rounds trailing state bytes up to the allocator's entry units.
-    static size_t allocationCount(uint16_t slots) {
-      return slots +
-             (slots * sizeof(State) + sizeof(Entry) - 1) / sizeof(Entry);
+    // Use the nonthrowing allocation overload even with exceptions disabled.
+    // Keep entries and trailing control bytes in one aligned allocation.
+    static Entry* allocate(uint16_t slots) {
+      // Preserve the original allocator's entry-sized rounding. Even a few
+      // bytes change allocation classes and heap placement on ESP32.
+      const size_t extra = 1 + (slots * sizeof(State) - 1) / sizeof(Entry);
+      const size_t limit = SIZE_MAX / sizeof(Entry);
+      if (slots > limit || extra > limit - slots) return nullptr;
+      const size_t bytes = (slots + extra) * sizeof(Entry);
+#if defined(__cpp_aligned_new)
+      if (alignof(Entry) > __STDCPP_DEFAULT_NEW_ALIGNMENT__) {
+        return static_cast<Entry*>(::operator new(
+            bytes, std::align_val_t(alignof(Entry)), std::nothrow));
+      }
+#endif
+      return static_cast<Entry*>(::operator new(bytes, std::nothrow));
+    }
+
+    static void deallocate(Entry* entries) {
+#if defined(__cpp_aligned_new)
+      if (alignof(Entry) > __STDCPP_DEFAULT_NEW_ALIGNMENT__) {
+        ::operator delete(entries, std::align_val_t(alignof(Entry)));
+        return;
+      }
+#endif
+      ::operator delete(entries);
     }
 
     static void destroyEntries(Entry* entries, uint16_t slots) {
@@ -604,19 +413,6 @@ class FlatSmallHashtable
                                  : Storage::stateArray(buffer_, ht_len());
   }
 
-  /// Places an absent key, distinguishing a recycled tombstone from new use.
-  void placeAt(uint16_t pos, Entry& val, State fingerprint) {
-    bool recycled = states_[pos] == DELETED;
-    buffer_[pos] = std::move(val);
-    states_[pos] = fingerprint;
-    if (pos < 8) dummy_empty_state_ |= uint16_t{1} << pos;
-    if (recycled) {
-      --erased_;
-    } else {
-      ++used_;
-    }
-  }
-
   /// Places a known-unique entry into a fresh table with room for it.
   void insertRehashed(Entry& entry) {
     const uint32_t hash = hash_fn_(key_fn_(entry));
@@ -626,26 +422,16 @@ class FlatSmallHashtable
             static_cast<State>(impl::FlatSmallOccupiedState<HashFn>(hash)));
   }
 
-  /// Lets tombstones occupy about half the spare buckets before compaction.
-  /// Retaining an empty bucket guarantees that absent-key lookup terminates.
-  uint16_t tombstoneLimit() const {
-    uint32_t cap = ht_len();
-    return std::min<uint32_t>(cap - 1, (resize_threshold_ + cap + 1) / 2);
-  }
-
   /// Grows for live entries or reclaims tombstones without shrinking storage.
-  void rebuildForInsert() {
-    if (empty() && erased_ > 0) {
-      clear();
-      return;
-    }
+  bool rebuildForInsert() {
+    if (size() == 64000) return false;
     uint32_t size_hint = capacity();
     if (size() >= capacity()) {
       size_hint =
           std::min<uint32_t>(64000, std::max<uint32_t>(1, 2u * capacity()));
     }
-    FlatSmallHashtable newt(static_cast<uint16_t>(size_hint), hash_fn_, key_fn_,
-                            key_cmp_fn_);
+    FlatSmallHashtable newt(0, hash_fn_, key_fn_, key_cmp_fn_);
+    if (!newt.tryInitialize(initialCapacityIdx(size_hint))) return false;
     assert(newt.capacity() >= size() + 1);
     for (auto& entry : *this) newt.insertRehashed(entry);
     if (newt.capacity() == capacity()) {
@@ -660,6 +446,7 @@ class FlatSmallHashtable
     } else {
       *this = std::move(newt);
     }
+    return true;
   }
 
   void resetToEmptySentinel() {
@@ -672,8 +459,6 @@ class FlatSmallHashtable
     dummy_empty_state_ = EMPTY;
     states_ = &dummy_empty_state_;
   }
-
-  friend class Iterator;
 };
 
 }  // namespace roo_collections

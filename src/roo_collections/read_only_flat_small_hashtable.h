@@ -14,7 +14,7 @@ namespace roo_collections {
 
 template <typename Entry, typename Key, typename HashFn, typename KeyFn,
           typename KeyCmpFn>
-class FlatSmallHashtable;
+class MutableFlatSmallHashtable;
 
 /// @brief Borrows a live table through const lookup and iteration.
 ///
@@ -82,7 +82,7 @@ class ReadOnlyFlatSmallHashtable
    private:
     friend class ReadOnlyFlatSmallHashtable;
     template <typename, typename, typename, typename, typename>
-    friend class FlatSmallHashtable;
+    friend class MutableFlatSmallHashtable;
 
     constexpr ConstIterator(const ReadOnlyFlatSmallHashtable<
                                 Entry, Key, HashFn, KeyFn, KeyCmpFn>* ht,
@@ -142,7 +142,7 @@ class ReadOnlyFlatSmallHashtable
   /// @brief Returns whether the table is empty.
   constexpr bool empty() const { return used_ == erased_; }
 
-  /// @brief Returns the live-entry limit before growth.
+  /// @brief Returns the live-entry limit for the current storage.
   /// Erased buckets can trigger cleanup before this limit is reached.
   constexpr uint16_t capacity() const { return resize_threshold_; }
 

@@ -176,6 +176,14 @@ TEST(FlatSmallHashtableCapacity, GrowthAndCompactionAtMaximumSize) {
   EXPECT_EQ(set.capacity(), 64000);
   EXPECT_EQ(set.ht_len(), 65519);
   EXPECT_FALSE(set.insert(63999).second);
+  auto duplicate = set.try_insert(63999);
+  EXPECT_EQ(set.find(63999), duplicate.first);
+  EXPECT_FALSE(duplicate.second);
+  auto overflow = set.try_insert(64000);
+  EXPECT_EQ(overflow.first, set.end());
+  EXPECT_FALSE(overflow.second);
+  EXPECT_EQ(set.size(), 64000);
+  EXPECT_DEATH_IF_SUPPORTED(set.insert(64000), "");
   EXPECT_TRUE(set.erase(12345));
   set.compact();
   EXPECT_EQ(set.size(), 63999);

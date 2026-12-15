@@ -248,3 +248,13 @@ cc_test(
     copts = ["-fno-exceptions", "-fno-rtti"],
     deps = [":roo_collections"],
 )
+
+cc_test(
+    name = "inline_flat_small_hashtable_test",
+    size = "small",
+    srcs = ["test/inline_flat_small_hashtable_test.cpp"],
+    deps = [
+        ":roo_collections",
+        "@googletest//:gtest_main",
+    ],
+)

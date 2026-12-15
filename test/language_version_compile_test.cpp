@@ -5,6 +5,9 @@
 #include "roo_collections_immutable_flat_small_hash_map.h"
 #include "roo_collections_immutable_flat_small_hash_set.h"
 #include "roo_collections_immutable_flat_small_hashtable.h"
+#include "roo_collections_inline_flat_small_hash_map.h"
+#include "roo_collections_inline_flat_small_hash_set.h"
+#include "roo_collections_inline_flat_small_hashtable.h"
 
 // Verifies each target actually compiles in its requested language mode.
 static_assert(__cplusplus == ROO_COLLECTIONS_TEST_CXX,
@@ -45,6 +48,13 @@ static_assert(kStringSet.contains("off"), "immutable string set available");
 // Verifies mutable containers and both hash entry points remain usable in
 // C++11/14 after including all immutable headers (which only warn there).
 int main() {
+  using InlineMap = roo_collections::InlineFlatSmallHashMap<int, int, 16>;
+  static_assert(InlineMap::kCapacity == 19, "skip composite candidate");
+  static_assert(
+      roo_collections::InlineFlatSmallHashSet<int, 65519>::kCapacity == 65519,
+      "final Radke prime");
+  InlineMap fixed;
+  if (!fixed.try_insert_or_assign(2, 20) || fixed.at(2) != 20) return 6;
   roo_collections::FlatSmallHashMap<int, int> map(1);
   map[1] = 10;
   const roo_collections::ReadOnlyFlatSmallHashMap<int, int>& const_map = map;

@@ -2,6 +2,7 @@
 #include <new>
 
 #include "roo_collections/flat_small_hash_map.h"
+#include "roo_collections/inline_flat_small_hash_map.h"
 
 namespace {
 bool fail_allocation = false;
@@ -35,8 +36,8 @@ void operator delete[](void* ptr) noexcept { std::free(ptr); }
 void operator delete(void* ptr, size_t) noexcept { std::free(ptr); }
 void operator delete[](void* ptr, size_t) noexcept { std::free(ptr); }
 
-// Verifies failed growth leaves the original contents and storage
-// untouched.
+// Verifies failed growth leaves the original contents and storage untouched
+// and that inline storage never reaches an allocation function.
 int main() {
   using namespace roo_collections;
   FlatSmallHashMap<int, int> map(1);
@@ -66,5 +67,19 @@ int main() {
 
   fail_allocation = false;
   if (!map.try_insert({3, 30}).second || map.at(3) != 30) return 8;
+
+  const unsigned before = allocations;
+  {
+    InlineFlatSmallHashMap<int, int, 8> fixed;
+    for (int key = 0; key < fixed.capacity(); ++key) fixed[key] = key;
+    if (fixed.try_emplace(100) != nullptr) return 9;
+    auto copy = fixed;
+    auto moved = std::move(copy);
+    if (!moved.erase(1) || !moved.try_insert({100, 100}).second) return 10;
+    copy = moved;
+    fixed = std::move(moved);
+    fixed.clear();
+  }
+  if (allocations != before) return 11;
   return 0;
 }

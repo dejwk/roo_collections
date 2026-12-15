@@ -81,16 +81,16 @@ reduce that cost. A dense-entry map such as `ankerl::unordered_dense` is
 worth considering when full scans dominate or when large values make empty
 slots expensive.
 
-Mutable Roo tables use heap storage. Growth can briefly require both the old
+Growable Roo tables use heap storage. Growth can briefly require both the old
 and new allocations, and rebuilding can invalidate iterators and element
-addresses. Consider `etl::unordered_map` if you need
-fixed-capacity mutable storage, or `etl::flat_map` if you need sorted keys.
+addresses. Use [inline tables](#fixed-capacity-mutable-tables) for fixed-capacity
+mutable storage or consider `etl::flat_map` for sorted keys.
 
 ## Quick start
 
 Use `FlatSmallHashMap<Key, Value>` for general keys, `FlatSmallHashSet<Key>`
 for membership, and `FlatSmallStringHashMap<Value>` for owned string keys.
-Pass a size hint when you know roughly how many entries the table will hold.
+Pass a size hint to a growable owner when you know its expected size.
 Mutable containers work with C++11 or later. The library depends on
 `roo_backport`.
 
@@ -113,9 +113,56 @@ int ReadSetting(const Settings& settings, roo::string_view key, int fallback) {
 }
 ```
 
+## Fixed-capacity mutable tables
+
+Use an inline container when the maximum number of keys is known and the
+table needs to change at runtime. These owners work in C++11 and later.
+
+```cpp
+#include "roo_collections/inline_flat_small_hash_map.h"
+#include "roo_collections/inline_flat_small_hash_set.h"
+
+using Readings = roo_collections::InlineFlatSmallHashMap<int, float, 16>;
+using ActiveSensors = roo_collections::InlineFlatSmallHashSet<int, 16>;
+static_assert(Readings::kCapacity == 19, "19 usable buckets");
+
+bool Record(Readings& readings, int id, float value) {
+  return readings.try_insert_or_assign(id, value);
+}
+```
+
+For application records, use
+`InlineFlatSmallHashtable<Entry, Key, N, HashFn, KeyFn, KeyCmpFn>` from
+[inline_flat_small_hashtable.h](src/roo_collections/inline_flat_small_hashtable.h).
+The policies have the same defaults and order as on the growable table.
+
+**Capacity.** The template argument `N` specifies a minimum. At compile
+time, Roo selects the smallest prime at least `N` congruent to 3 modulo 4.
+Every bucket is usable. For example, 16 gives 19 entries and 100 gives 103.
+Both `kCapacity` and `capacity()` report the usable limit. Zero creates an
+always-empty owner. The largest supported request is 65519. For a strict
+application limit below the rounded capacity, check that limit separately.
+
+**Storage.** The owner embeds one entry and one state byte per bucket,
+plus the common header and alignment padding. It never allocates table
+storage, including during copy, move and erasure. Entry constructors,
+conversions and policies can allocate independently. Use bounded types such
+as `SmallString` for fully allocation-free operation. Large local tables
+consume stack space even when empty. Every entry slot is value-initialized.
+Copies and moves take time proportional to capacity. A moved-from owner
+is empty and keeps its capacity.
+
+**Performance.** Plan for roughly 75% occupancy when misses are frequent.
+A full table can still accept updates and duplicates. A miss examines every
+bucket when there are no empty states, including after erasure leaves
+tombstones. Insertion reuses tombstones after checking for duplicates.
+Erasing the last entry or calling `clear()` resets the states. Inline owners
+never rehash or shrink. Inserting and erasing other keys preserve entry
+addresses.
+
 ## Handling capacity and allocation failure
 
-Mutable owners support checked insertion. A failed
+Both growable and inline owners support checked insertion. A failed
 storage request leaves the table unchanged. Duplicate checks and updates
 still work at the limit.
 
@@ -125,7 +172,7 @@ still work at the limit.
 | Map `try_emplace(key)` | Pointer to value | Pointer to default value | `nullptr` |
 | Map `try_insert_or_assign(key, value)` | Replace value, `true` | Insert, `true` | `false` |
 
-Exhaustion includes the 64000-entry limit and failure
+For growable owners, exhaustion includes the 64000-entry limit and failure
 to allocate storage for growth or tombstone cleanup. These checks cover
 table storage only. Passing an argument by value can copy or move it
 before the call. Operations on entries and policies must succeed.
@@ -264,7 +311,7 @@ skips its declarations.
 ## Common read-only interfaces
 
 Use a `const ReadOnlyFlatSmallHashMap<Key, Value>&` in code that reads
-settings from either a mutable map or a compile-time table. Pass the owner
+settings from a growable map, an inline map or a compile-time table. Pass the owner
 directly. Matching owners share a non-virtual base, so the call needs no adapter or
 copy. `ReadOnlyFlatSmallHashtable` and `ReadOnlyFlatSmallHashSet` provide
 the same pattern for tables and sets.
@@ -279,7 +326,11 @@ int ReadSetting(const roo_collections::ReadOnlyFlatSmallHashMap<int, int>& map,
 }
 ```
 
-The base exposes const lookup and iteration. Map bases also expose
+The [mutable base](src/roo_collections/mutable_flat_small_hashtable.h)
+also lets code borrow a growable or inline table by reference for mutable
+iteration, erasure and clearing. Insertion belongs to the concrete owner.
+
+The read-only base exposes const lookup and iteration. Map bases also expose
 `at()` and `operator[]` for existing keys. The owner must outlive the
 borrow. The base reference stays attached through insertion, erasure,
 rehashing, clearing, and assignment and observes the owner's updated
@@ -330,14 +381,14 @@ Mixing makes lookup less sensitive to structured missing-key ranges. It
 adds some hash computation and can increase probing for workloads whose
 keys previously mapped to distinct buckets.
 
-### Mutable capacity selection
+### Growable capacity selection
 
 Roo uses open addressing with quadratic probing. Each backing allocation
 contains the entry array followed by one state byte per bucket. The state
 byte distinguishes empty, erased, and occupied buckets and stores a
 fingerprint for occupied ones.
 
-Mutable tables, maps, and sets use the largest primes congruent to 3 modulo 4
+Growable tables, maps, and sets use the largest primes congruent to 3 modulo 4
 below `2^(k/4)`, for `k = 1..64`. Repeated small values are omitted, leaving
 50 candidate sizes including the one-slot empty sentinel. The primes and
 their reciprocal descriptors each have one shared constant copy across
@@ -356,7 +407,7 @@ rounds up to a candidate. The final 65519-bucket candidate supports up to
 Insertion checks the probe chain for duplicates before reusing an erased
 bucket. The live-entry limit controls growth. A separate occupancy limit
 lets tombstones use roughly half the remaining buckets before cleanup,
-with at least one empty bucket so unsuccessful lookups terminate.
+with at least one empty bucket to terminate misses early.
 Repeatedly erasing and reinserting the same keys requires no rebuilds.
 A same-capacity cleanup can rebuild through temporary storage. It retains
 the original backing allocation. `clear()` also retains capacity, while

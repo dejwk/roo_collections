@@ -155,7 +155,7 @@ python scripts/metadata.py --output-dir results/my-run --board-label "my ESP32"
 On Windows activate `.venv\Scripts\Activate.ps1` instead; source linking requires
 symlink support (for example, Windows Developer Mode). PlatformIO pins
 pioarduino 55.03.37 (Arduino 3.3.7); `dependencies.json` pins Abseil 20250512.1
-and roo_backport 1.2.4 with SHA-256 checksums. The Python requirements also pin
+and roo_backport 1.3.0 with SHA-256 checksums. The Python requirements also pin
 standalone esptool 5.1.0 for the backup/restore commands; PlatformIO manages its
 own uploader separately. Downloads go under `.pio/` and the user-level
 PlatformIO package cache, outside Git history.
@@ -336,7 +336,7 @@ compiler (adjust the include paths if using dependency source overrides):
 ```sh
 c++ -std=c++17 -fno-exceptions -fno-rtti -Isrc -I../../src \
   -I.pio/dependencies/abseil-20250512.1 \
-  -I.pio/dependencies/roo_backport-1.2.4/src \
+  -I.pio/dependencies/roo_backport-1.3.0/src \
   tests/keys_test.cpp -o .pio/keys_test
 .pio/keys_test
 ```

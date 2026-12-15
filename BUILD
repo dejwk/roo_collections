@@ -240,3 +240,11 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "flat_small_hashtable_allocation_test",
+    size = "small",
+    srcs = ["test/flat_small_hashtable_allocation_test.cpp"],
+    copts = ["-fno-exceptions", "-fno-rtti"],
+    deps = [":roo_collections"],
+)

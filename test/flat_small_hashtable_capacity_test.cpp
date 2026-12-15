@@ -298,5 +298,18 @@ TEST(FlatSmallHashtableCapacity, CachedMetadataFollowsStorage) {
   }
 }
 
+// Verifies heap exhaustion at the hard limit does not retry the same size.
+TEST(FlatSmallHashtableCapacity, CheckedMapAtLimit) {
+  FlatSmallHashMap<int, int> map(64000);
+  for (int i = 0; i < 64000; ++i) ASSERT_TRUE(map.try_insert({i, i}).second);
+  EXPECT_FALSE(map.insert({1, 42}).second);
+  EXPECT_EQ(map.try_insert({64000, 0}).first, map.end());
+  EXPECT_EQ(map.try_emplace(64000), nullptr);
+  ASSERT_TRUE(map.try_insert_or_assign(1, 2));
+  EXPECT_EQ(map.at(1), 2);
+  EXPECT_EQ(map.size(), 64000);
+  EXPECT_DEATH_IF_SUPPORTED(map.insert({64000, 0}), "");
+}
+
 }  // namespace
 }  // namespace roo_collections

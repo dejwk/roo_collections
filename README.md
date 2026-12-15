@@ -113,6 +113,28 @@ int ReadSetting(const Settings& settings, roo::string_view key, int fallback) {
 }
 ```
 
+## Handling capacity and allocation failure
+
+Mutable owners support checked insertion. A failed
+storage request leaves the table unchanged. Duplicate checks and updates
+still work at the limit.
+
+| Operation | Existing key | New key with room | New key without storage |
+| --- | --- | --- | --- |
+| `try_insert(entry)` | Existing iterator, `false` | New iterator, `true` | `end()`, `false` |
+| Map `try_emplace(key)` | Pointer to value | Pointer to default value | `nullptr` |
+| Map `try_insert_or_assign(key, value)` | Replace value, `true` | Insert, `true` | `false` |
+
+Exhaustion includes the 64000-entry limit and failure
+to allocate storage for growth or tombstone cleanup. These checks cover
+table storage only. Passing an argument by value can copy or move it
+before the call. Operations on entries and policies must succeed.
+
+Unchecked `insert()`, inserting `operator[]`, construction, copy assignment
+and `compact()` abort on exhausted table storage, including in release
+builds. An unchecked duplicate insertion returns the existing iterator
+and `false`. Use the checked forms for input-dependent insertion.
+
 ## String keys and values
 
 `FlatSmallStringHashMap` and `FlatSmallStringHashSet` own their keys as

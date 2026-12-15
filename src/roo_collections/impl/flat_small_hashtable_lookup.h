@@ -21,6 +21,9 @@ class FlatSmallHashtableProbe {
   /// Returns the current bucket.
   constexpr uint16_t position() const { return position_; }
 
+  /// Returns true once the sequence has visited all buckets.
+  constexpr bool atLastBucket() const { return step_ == capacity_; }
+
   /// Advances to the next bucket; requires an unvisited bucket to remain.
   ROO_COLLECTIONS_CONSTEXPR14 void advance() {
     assert(step_ < capacity_);
@@ -37,11 +40,11 @@ class FlatSmallHashtableProbe {
 
 /// Finds a matching bucket, or returns capacity. Accepts both signed and
 /// unsigned state bytes, with zero empty and bit 7 marking occupied buckets.
-/// The fingerprint includes the occupied bit. Requires nonzero capacity,
-/// first < capacity, and at least one empty bucket.
+/// The fingerprint includes the occupied bit. Requires nonzero capacity
+/// and first < capacity. Full tables terminate after the final probe.
 /// Entry and policy references preserve the caller's const qualification.
-template <typename Entry, typename State, typename Key, typename KeyFn,
-          typename KeyCmpFn>
+template <bool MayBeFull = true, typename Entry, typename State, typename Key,
+          typename KeyFn, typename KeyCmpFn>
 ROO_COLLECTIONS_CONSTEXPR14 uint32_t FindFlatSmallBucket(
     Entry* entries, const State* states, uint16_t capacity, uint32_t first,
     uint8_t fingerprint, const Key& key, KeyFn& key_fn, KeyCmpFn& key_cmp_fn) {
@@ -57,9 +60,9 @@ ROO_COLLECTIONS_CONSTEXPR14 uint32_t FindFlatSmallBucket(
     }
     if (states[pos] == 0) return capacity;
 
-    // Same Radke sequence as FlatSmallHashtableProbe. Owners retain an empty
-    // bucket, so a miss terminates before the sequence is exhausted.
-    assert(step < int32_t(capacity));
+    // After capacity - 1 advances the step equals capacity. A full table
+    // (including tombstones) has no empty state to terminate a miss.
+    if (MayBeFull && step == int32_t(capacity)) return capacity;
     pos += step >= 0 ? step : -step;
     if (pos >= capacity) pos -= capacity;
     step += 2;

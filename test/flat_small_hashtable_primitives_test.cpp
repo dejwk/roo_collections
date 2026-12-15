@@ -62,7 +62,7 @@ static_assert(impl::ImmutableFlatSmallHashtableCapacity<64000>::kSlotCount ==
 
 // Verifies primality and the smallest qualifying prime against an independent
 // sieve over every 16-bit input, including the no-prime boundary above 65519.
-TEST(FlatSmallHashtablePrimitives, ImmutablePrimeSearchMatchesSieve) {
+TEST(FlatSmallHashtablePrimitives, FixedPrimeSearchMatchesSieve) {
   std::vector<bool> prime(65536, true);
   prime[0] = false;
   prime[1] = false;
@@ -148,6 +148,7 @@ TEST(FlatSmallHashtablePrimitives, ProbeVisitsEveryBucket) {
       ASSERT_LT(pos, capacity);
       ASSERT_FALSE(visited[pos]) << "capacity=" << capacity;
       visited[pos] = true;
+      ASSERT_EQ(probe.atLastBucket(), i + 1 == capacity);
       if (i + 1 < capacity) probe.advance();
     }
   }
@@ -165,7 +166,7 @@ struct RecordLookupKey {
 
 // Checks both halves of the Radke sequence using its closed-form positions.
 template <typename State>
-void VerifyLookupThroughSoleEmptyBucket() {
+void VerifyLookupThroughLastBucket() {
   for (uint32_t capacity : {1u, 7u, 251u, 65519u}) {
     SCOPED_TRACE(capacity);
     uint32_t hash = capacity - 1;
@@ -185,6 +186,16 @@ void VerifyLookupThroughSoleEmptyBucket() {
       if (position < 0) position += capacity;
       expected.push_back(static_cast<uint32_t>(position));
     }
+    std::vector<uint32_t> visited;
+    RecordLookupKey key_fn{&visited};
+    std::equal_to<uint32_t> equal;
+    // A miss in a full table must stop after the final bucket.
+    EXPECT_EQ(internal::FindFlatSmallBucket(entries.data(), states.data(),
+                                            capacity, first, fingerprint,
+                                            UINT32_MAX, key_fn, equal),
+              capacity);
+    EXPECT_EQ(visited, expected);
+    visited.clear();
     states[expected.back()] = 0;
     expected.pop_back();
     // A tombstone must not be passed to the key policy or end the search.
@@ -192,9 +203,6 @@ void VerifyLookupThroughSoleEmptyBucket() {
       states[expected[1]] = 1;
       expected.erase(expected.begin() + 1);
     }
-    std::vector<uint32_t> visited;
-    RecordLookupKey key_fn{&visited};
-    std::equal_to<uint32_t> equal;
     EXPECT_EQ(internal::FindFlatSmallBucket(entries.data(), states.data(),
                                             capacity, first, fingerprint,
                                             UINT32_MAX, key_fn, equal),
@@ -214,9 +222,9 @@ void VerifyLookupThroughSoleEmptyBucket() {
 
 // Verifies signed and unsigned fingerprints, tombstones, sentinel tables and
 // late hits/misses preserve the complete probe sequence at maximum capacity.
-TEST(FlatSmallHashtablePrimitives, LookupReachesSoleEmptyBucket) {
-  VerifyLookupThroughSoleEmptyBucket<int8_t>();
-  VerifyLookupThroughSoleEmptyBucket<uint8_t>();
+TEST(FlatSmallHashtablePrimitives, LookupReachesLastBucket) {
+  VerifyLookupThroughLastBucket<int8_t>();
+  VerifyLookupThroughLastBucket<uint8_t>();
 }
 
 }  // namespace

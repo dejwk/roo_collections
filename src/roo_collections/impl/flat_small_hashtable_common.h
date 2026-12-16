@@ -93,14 +93,17 @@ template <uint16_t... Slots>
 constexpr FlatSmallHashtableCapacity
     FlatSmallHashtableCapacityTable<Slots...>::kCapacities[];
 
-// Largest primes congruent to 3 modulo 4 strictly below 2^(k/4), for k = 1..64.
-// Repeated small primes are omitted; one is the no-allocation empty sentinel.
+// Largest primes congruent to 3 mod 4 below 2^(k/8) for k = 1..128.
+// Repeated small primes are omitted. One is the no-allocation empty sentinel.
 // Immutable tables continue to select their exact prime independently.
 using MutableFlatSmallHashtableCapacityTable = FlatSmallHashtableCapacityTable<
-    1, 3, 7, 11, 19, 23, 31, 43, 47, 59, 71, 83, 107, 127, 151, 179, 211, 251,
-    283, 359, 419, 503, 607, 719, 859, 1019, 1187, 1447, 1699, 2039, 2423, 2887,
-    3407, 4091, 4831, 5791, 6883, 8191, 9739, 11579, 13763, 16363, 19483, 23167,
-    27551, 32719, 38959, 46327, 55103, 65519>;
+    1, 3, 7, 11, 19, 23, 31, 43, 47, 59, 67, 71, 79, 83, 107, 127, 139, 151,
+    163, 179, 191, 211, 227, 251, 271, 283, 331, 359, 383, 419, 467, 503, 547,
+    607, 659, 719, 787, 859, 919, 1019, 1103, 1187, 1327, 1447, 1579, 1699,
+    1871, 2039, 2207, 2423, 2647, 2887, 3119, 3407, 3739, 4091, 4463, 4831,
+    5303, 5791, 6311, 6883, 7507, 8191, 8923, 9739, 10607, 11579, 12619, 13763,
+    14983, 16363, 17863, 19483, 21247, 23167, 25247, 27551, 30047, 32719, 35731,
+    38959, 42491, 46327, 50527, 55103, 60091, 65519>;
 
 static constexpr const auto& kMutableFlatSmallHashtableCapacities =
     MutableFlatSmallHashtableCapacityTable::kCapacities;

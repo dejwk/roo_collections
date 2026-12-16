@@ -1,6 +1,7 @@
 #include <stdint.h>
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <utility>
 #include <vector>
@@ -13,8 +14,8 @@ namespace roo_collections {
 namespace {
 
 // Verifies the candidates are exactly the distinct largest Radke primes below
-// each requested quarter-power boundary, using an independent primality sieve.
-TEST(FlatSmallHashtableCapacity, QuarterPowerCandidates) {
+// each requested eighth-power boundary, using an independent primality sieve.
+TEST(FlatSmallHashtableCapacity, EighthPowerCandidates) {
   std::vector<bool> prime(65536, true);
   prime[0] = false;
   prime[1] = false;
@@ -26,21 +27,9 @@ TEST(FlatSmallHashtableCapacity, QuarterPowerCandidates) {
     }
   }
   std::vector<uint16_t> expected{1};
-  for (int k = 1; k <= 64; ++k) {
-    uint32_t first = 0;
-    uint32_t last = 65536;
-    while (first + 1 < last) {
-      uint32_t middle = first + (last - first) / 2;
-      uint64_t square = uint64_t(middle) * middle;
-      // For 16-bit candidates the fourth power fits uint64_t; every candidate
-      // is below 2^(64/4), so avoid shifting by 64 at the final boundary.
-      if (k == 64 || square * square < (uint64_t{1} << k)) {
-        first = middle;
-      } else {
-        last = middle;
-      }
-    }
-    int candidate = static_cast<int>(first);
+  for (int k = 1; k <= 128; ++k) {
+    // Start strictly below the boundary, including exact powers of two.
+    int candidate = static_cast<int>(std::ceil(std::exp2(k / 8.0))) - 1;
     candidate -= (candidate + 1) % 4;
     while (candidate >= 3 && !prime[candidate]) candidate -= 4;
     if (candidate >= 3 && candidate != expected.back()) {
@@ -112,10 +101,10 @@ TEST(FlatSmallHashtableCapacity, ThreeQuarterBoundary) {
 TEST(FlatSmallHashtableCapacity, SizeHintsUseDenseCapacities) {
   FlatSmallHashMap<int, int> map(100);
   const ReadOnlyFlatSmallHashMap<int, int>& base = map;
-  EXPECT_EQ(map.ht_len(), 151);
-  EXPECT_EQ(map.capacity(), 113);
+  EXPECT_EQ(map.ht_len(), 139);
+  EXPECT_EQ(map.capacity(), 104);
   for (int key = 0; key < 100; ++key) map[key] = key * 10;
-  EXPECT_EQ(base.ht_len(), 151);
+  EXPECT_EQ(base.ht_len(), 139);
   EXPECT_EQ(base.at(99), 990);
   FlatSmallHashSet<int> set(1000);
   EXPECT_EQ(set.ht_len(), 1447);
@@ -133,7 +122,7 @@ TEST(FlatSmallHashtableCapacity, KnownRangesUseDenseCapacities) {
   std::vector<std::pair<int, int>> entries;
   for (int key = 0; key < 100; ++key) entries.emplace_back(key, key * 10);
   FlatSmallHashMap<int, int> map(entries.begin(), entries.end());
-  EXPECT_EQ(map.ht_len(), 151);
+  EXPECT_EQ(map.ht_len(), 139);
   for (const auto& entry : entries)
     EXPECT_EQ(map.at(entry.first), entry.second);
 }
@@ -142,15 +131,15 @@ TEST(FlatSmallHashtableCapacity, KnownRangesUseDenseCapacities) {
 // capacity before rounding, and duplicates in a full table do not resize it.
 TEST(FlatSmallHashtableCapacity, AutomaticGrowthDoublesUsableCapacity) {
   FlatSmallHashMap<int, int> map(100);
-  for (int key = 0; key < 113; ++key) map[key] = key * 10;
-  EXPECT_EQ(map.ht_len(), 151);
+  for (int key = 0; key < 104; ++key) map[key] = key * 10;
+  EXPECT_EQ(map.ht_len(), 139);
   EXPECT_FALSE(map.insert({1, 999}).second);
   EXPECT_EQ(map.at(1), 10);
-  EXPECT_EQ(map.ht_len(), 151);
-  map[113] = 1130;
-  EXPECT_EQ(map.ht_len(), 359);
-  EXPECT_EQ(map.capacity(), 269);
-  for (int key = 0; key <= 113; ++key) EXPECT_EQ(map.at(key), key * 10);
+  EXPECT_EQ(map.ht_len(), 139);
+  map[104] = 1040;
+  EXPECT_EQ(map.ht_len(), 283);
+  EXPECT_EQ(map.capacity(), 212);
+  for (int key = 0; key <= 104; ++key) EXPECT_EQ(map.at(key), key * 10);
   FlatSmallHashSet<int> set(16);
   for (int key = 0; key < 17; ++key) set.insert(key);
   EXPECT_EQ(set.ht_len(), 23);
@@ -203,15 +192,16 @@ struct IdentityHash {
 // when erased entries leave enough room, instead of growing or shrinking.
 TEST(FlatSmallHashtableCapacity, TombstoneCleanupRetainsStorage) {
   FlatSmallHashMap<int, int, IdentityHash> map(100);
-  for (int key = 0; key < 113; ++key) map[key] = key * 10;
+  for (int key = 0; key < 104; ++key) map[key] = key * 10;
   for (int key = 0; key < 50; ++key) ASSERT_TRUE(map.erase(key));
+  // Fill fresh buckets up to the tombstone limit (104 + 139 + 1) / 2.
+  for (int key = 104; key < 122; ++key) map[key] = key * 10;
   const int* address = &map.at(100);
-  map[200] = 2000;
-  EXPECT_EQ(map.ht_len(), 151);
-  EXPECT_EQ(map.capacity(), 113);
+  map[122] = 1220;
+  EXPECT_EQ(map.ht_len(), 139);
+  EXPECT_EQ(map.capacity(), 104);
   EXPECT_EQ(&map.at(100), address);
-  for (int key = 50; key < 113; ++key) EXPECT_EQ(map.at(key), key * 10);
-  EXPECT_EQ(map.at(200), 2000);
+  for (int key = 50; key <= 122; ++key) EXPECT_EQ(map.at(key), key * 10);
   EXPECT_FALSE(map.contains(0));
 }
 
@@ -224,8 +214,8 @@ TEST(FlatSmallHashtableCapacity, ExplicitCompactionSelectsTightestCapacity) {
   for (int key = 0; key < 100; ++key) ASSERT_TRUE(map.erase(key));
   EXPECT_EQ(base.ht_len(), 1447);
   map.compact();
-  EXPECT_EQ(base.ht_len(), 151);
-  EXPECT_EQ(base.capacity(), 113);
+  EXPECT_EQ(base.ht_len(), 139);
+  EXPECT_EQ(base.capacity(), 104);
   int sum = 0;
   for (const auto& entry : base) {
     EXPECT_EQ(entry.second, entry.first * 10);

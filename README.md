@@ -53,8 +53,8 @@ and policies. [Compile-time map example](#immutable-tables-in-flash)
 one backing allocation. Roo chooses from closely spaced bucket counts, so a
 size hint or a call to `compact()` can fit the table closely to its live
 entries. The savings are especially noticeable just above a power-of-two
-capacity boundary. A 100-entry Roo map can compact to 151 buckets. At the
-same load limit, a power-of-two design needs 256. That gives Roo 41% fewer
+capacity boundary. A 100-entry Roo map can compact to 139 buckets. At the
+same load limit, a power-of-two design needs 256. That gives Roo 46% fewer
 bucket slots in this example, with room for a full key and value in each
 slot.
 
@@ -389,8 +389,8 @@ byte distinguishes empty, erased, and occupied buckets and stores a
 fingerprint for occupied ones.
 
 Growable tables, maps, and sets use the largest primes congruent to 3 modulo 4
-below `2^(k/4)`, for `k = 1..64`. Repeated small values are omitted, leaving
-50 candidate sizes including the one-slot empty sentinel. The primes and
+below `2^(k/8)`, for `k = 1..128`. Repeated small values are omitted, leaving
+88 candidate sizes including the one-slot empty sentinel. The primes and
 their reciprocal descriptors each have one shared constant copy across
 translation units. Each table stores a precomputed 32-bit reciprocal and
 uses a multiply-high quotient estimate with signed correction to compute
@@ -398,7 +398,7 @@ exact modulo without division. Immutable tables use the same reducer with
 their own constant bucket count.
 
 A size hint selects the smallest candidate that holds the requested entry
-count at 75% live occupancy, such as 151 buckets for 100 entries or 1447 for
+count at 75% live occupancy, such as 139 buckets for 100 entries or 1447 for
 1000 entries. Default construction reserves space for eight entries in
 eleven buckets. Automatic growth doubles the usable entry capacity and
 rounds up to a candidate. The final 65519-bucket candidate supports up to

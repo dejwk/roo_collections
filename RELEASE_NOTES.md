@@ -1,3 +1,14 @@
+# roo_collections 2.1.0
+
+- Add C++11 fixed-capacity `InlineFlatSmallHashMap`, `InlineFlatSmallHashSet`, and `InlineFlatSmallHashtable` containers. They store entries inline without heap allocation for table storage, round capacity up at compile time, and can use every bucket.
+- Add checked insertion with `try_insert()`, `try_emplace()`, and `try_insert_or_assign()`. Capacity exhaustion or allocation failure leaves the table unchanged. Unchecked insertion aborts on storage exhaustion.
+- Share mutable iteration, erasure, and clearing across growable and inline tables. Bound lookup probes so misses terminate even when every bucket is occupied.
+- Reduce RAM usage for presized and compacted growable tables by expanding the available bucket counts from 50 to 88. A 100-entry map now compacts to 139 buckets instead of 151.
+- Upgrade the Bazel `roo_testing` dependency from 2.7.0 to 3.0.0 and let ESP32 test platforms supply `IDF_VER`.
+- Update ESP32 map benchmarks to `roo_backport` 1.3.0 and fix a linker issue caused by embedded Boost debugger scripts.
+
+---
+
 # roo_collections 2.0.2
 
 - Fix Arduino IDE discovery of the `roo_backport` dependency when it’s referenced through nested headers.

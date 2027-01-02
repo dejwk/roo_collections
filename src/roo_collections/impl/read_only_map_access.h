@@ -3,6 +3,8 @@
 /// @file
 /// @brief Adds const mapped-value access to map-shaped read-only tables.
 
+#include <cassert>
+
 #include "roo_collections/impl/flat_small_hashtable_common.h"
 
 namespace roo_collections {

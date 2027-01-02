@@ -4,7 +4,10 @@
 /// @brief Shared mutation and probing for heap and inline owners.
 
 #include <algorithm>
+#include <cassert>
 #include <cstdlib>
+#include <iterator>
+#include <utility>
 
 #include "roo_collections/read_only_flat_small_hashtable.h"
 

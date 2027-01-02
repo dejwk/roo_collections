@@ -4,6 +4,9 @@
 /// @brief Mutable flat hash map built on FlatSmallHashtable.
 /// @ingroup roo_collections
 
+#include <string>
+#include <utility>
+
 #include "roo_collections/flat_small_hashtable.h"
 #include "roo_collections/impl/flat_small_hash_map_base.h"
 

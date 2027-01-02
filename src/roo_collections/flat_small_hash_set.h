@@ -5,6 +5,7 @@
 /// @ingroup roo_collections
 
 #include <functional>
+#include <string>
 
 #include "roo_collections/flat_small_hashtable.h"
 

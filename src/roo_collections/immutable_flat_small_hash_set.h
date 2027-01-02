@@ -6,6 +6,8 @@
 
 #if __cplusplus >= 201703L
 
+#include <array>
+
 #include "roo_collections/immutable_flat_small_hashtable.h"
 
 namespace roo_collections {

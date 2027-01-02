@@ -4,7 +4,12 @@
 /// @brief Map operations shared by both mutable table owners.
 /// @ingroup roo_collections
 
+#include <cassert>
 #include <functional>
+#include <initializer_list>
+#include <memory>
+#include <string>
+#include <utility>
 
 #include "roo_collections/read_only_flat_small_hash_map.h"
 

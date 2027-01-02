@@ -5,6 +5,8 @@
 /// @ingroup roo_collections
 
 #include <array>
+#include <initializer_list>
+#include <utility>
 
 #include "roo_collections/impl/radke_prime.h"
 #include "roo_collections/mutable_flat_small_hashtable.h"

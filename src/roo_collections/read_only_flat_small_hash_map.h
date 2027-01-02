@@ -4,6 +4,8 @@
 /// @brief Common read-only flat-container interface.
 /// @ingroup roo_collections
 
+#include <utility>
+
 #include "roo_collections/read_only_flat_small_hashtable.h"
 
 namespace roo_collections {

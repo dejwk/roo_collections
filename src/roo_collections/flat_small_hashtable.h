@@ -4,7 +4,12 @@
 /// @brief Flat, memory-conscious hash table implementation.
 /// @ingroup roo_collections
 
+#include <algorithm>
+#include <cassert>
+#include <cstring>
+#include <initializer_list>
 #include <new>
+#include <utility>
 
 #include "roo_collections/mutable_flat_small_hashtable.h"
 

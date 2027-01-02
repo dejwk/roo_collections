@@ -6,6 +6,10 @@
 
 #if __cplusplus >= 201703L
 
+#include <array>
+#include <cassert>
+#include <utility>
+
 #include "roo_collections/flat_small_hash_map.h"
 #include "roo_collections/immutable_flat_small_hashtable.h"
 
